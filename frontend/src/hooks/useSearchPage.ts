@@ -103,6 +103,8 @@ export function useSearchPage<T>({
   const prevFacetFiltersKeyRef = useRef(facetFiltersKey)
   const prevSearchParamsRef = useRef(searchParams.toString())
   const skipNextUrlPushRef = useRef(false)
+  // Identifies the newest fetch so an older response that lands last cannot overwrite it.
+  const requestVersionRef = useRef(0)
   const stateRef = useRef<SearchUrlState>({
     currentPage,
     searchQuery,
@@ -191,6 +193,7 @@ export function useSearchPage<T>({
     setIsLoaded(false)
 
     const fetchData = async () => {
+      const version = ++requestVersionRef.current
       try {
         let computedIndexName = indexName
 
@@ -211,6 +214,10 @@ export function useSearchPage<T>({
           [...stableFacetFilters]
         )
 
+        if (version !== requestVersionRef.current) {
+          return
+        }
+
         if ('hits' in response) {
           setItems(response.hits)
           setTotalPages(response.totalPages ?? 0)
@@ -218,6 +225,9 @@ export function useSearchPage<T>({
           handleAppError(response)
         }
       } catch (error) {
+        if (version !== requestVersionRef.current) {
+          return
+        }
         handleAppError(error)
       }
       setIsLoaded(true)

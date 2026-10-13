@@ -320,4 +320,40 @@ describe('useSearchPage', () => {
       expect(push).toHaveBeenCalledWith('?q=nest')
     })
   })
+
+  it('keeps the newest results when an older request resolves last', async () => {
+    let resolveStale: ((value: unknown) => void) | undefined
+    mockUseSearchParams.mockReturnValue(new URLSearchParams())
+    mockFetchAlgoliaData
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveStale = resolve
+          })
+      )
+      .mockImplementationOnce(async () => ({ hits: [{ objectID: 'newest' }], totalPages: 1 }))
+
+    const { result } = renderHook(() => useSearchPage({ ...defaultOptions }))
+
+    await waitFor(() => expect(mockFetchAlgoliaData).toHaveBeenCalledTimes(1))
+
+    act(() => {
+      result.current.handleSearch('owasp')
+    })
+
+    await waitFor(() => {
+      expect(result.current.items).toEqual([{ objectID: 'newest' }])
+      expect(result.current.isLoaded).toBe(true)
+    })
+
+    // The first request now lands, after the one the user is actually waiting for.
+    await act(async () => {
+      resolveStale?.({ hits: [{ objectID: 'stale' }], totalPages: 99 })
+      await Promise.resolve()
+    })
+
+    expect(result.current.items).toEqual([{ objectID: 'newest' }])
+    expect(result.current.totalPages).toBe(1)
+    expect(result.current.isLoaded).toBe(true)
+  })
 })
